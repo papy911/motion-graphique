@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #EAE6DD; }
+  canvas { display: block; width: 1080px; height: 1920px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script type="module">
+import { clamp, lerp, invLerp, mulberry32, easeOutCubic, easeInCubic, easeInOutCubic, easeOutExpo, easeOutBack } from '../../src/engine/easings.js';
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = 1080, H = 1920;
+
+const CREAM = '#EAE6DD';
+const SILVER = '#E5E7EB';
+const INK = '#111215';
+const MUTED = '#525256';
+const RED = '#D6000D';
+const WHITE = '#FFFFFF';
+const LIME = '#A3E635';
+
+function loadImg(src) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = rej;
+    img.src = src;
+  });
+}
+
+function makeCutout(img) {
+  const oc = document.createElement('canvas');
+  oc.width = img.width; oc.height = img.height;
+  const g = oc.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const id = g.getImageData(0, 0, oc.width, oc.height);
+  const d = id.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = (d[i] + d[i + 1] + d[i + 2]) / 3;
+    if (lum > 236) d[i + 3] = 0;
+    else if (lum > 210) d[i + 3] = Math.round(((236 - lum) / 26) * 255);
+  }
+  g.putImageData(id, 0, 0);
+  return oc;
+}
+
+const [rawPoint, rawArms, rawFront, rawThink, imgBrain] = await Promise.all([
+  loadImg('../../assets/images/cutouts/avatar_point.jpg'),
+  loadImg('../../assets/images/cutouts/avatar_arms.jpg'),
+  loadImg('../../assets/images/cutouts/avatar_front.jpg'),
+  loadImg('../../assets/images/cutouts/avatar_think.jpg'),
+  loadImg('../../assets/images/generated/brain_neural.jpg')
+]);
+const avPoint = makeCutout(rawPoint);
+const avArms = makeCutout(rawArms);
+const avFront = makeCutout(rawFront);
+const avThink = makeCutout(rawThink);
+
+// Film grain
+const grainCanvas = document.createElement('canvas');
+grainCanvas.width = 256; grainCanvas.height = 256;
+const gCtx = grainCanvas.getContext('2d');
+const gData = gCtx.createImageData(256, 256);
+const rngG = mulberry32(404);
+for (let i = 0; i < gData.data.length; i += 4) {
+  const v = Math.floor(rngG() * 255);
+  gData.data[i] = v; gData.data[i + 1] = v; gData.data[i + 2] = v; gData.data[i + 3] = 14;
+}
+gCtx.putImageData(gData, 0, 0);
+const grainPattern = ctx.createPattern(grainCanvas, 'repeat');
+
+function drawCornerHUD(idx, total) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(17,18,21,0.35)';
+  ctx.lineWidth = 2.5;
+  // L-brackets (ref_vid_04 style)
+  ctx.beginPath(); ctx.moveTo(60, 140); ctx.lineTo(60, 110); ctx.lineTo(90, 110); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(W - 60, 140); ctx.lineTo(W - 60, 110); ctx.lineTo(W - 90, 110); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(60, H - 140); ctx.lineTo(60, H - 110); ctx.lineTo(90, H - 110); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(W - 60, H - 140); ctx.lineTo(W - 60, H - 110); ctx.lineTo(W - 90, H - 110); ctx.stroke();
+
+  ctx.fillStyle = 'rgba(17,18,21,0.55)';
+  ctx.font = '700 18px Consolas, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(`0${idx} / 0${total}`, 106, 124);
+  ctx.textAlign = 'right';
+  ctx.fillText('60 FPS // FULL HD', W - 106, 124);
+  ctx.restore();
+}
+
+function drawGhostBgWord(word, y, size = 260, alpha = 0.14) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = INK;
+  ctx.font = `900 ${size}px "Segoe UI", Arial Black, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(word, W / 2, y);
+  ctx.restore();
+}
+
+function drawMixedType(top, bold, light, x, y, p, topSize = 46, mainSize = 96) {
+  const e = easeOutBack(p);
+  if (e <= 0.01) return;
+  ctx.save();
+  ctx.globalAlpha = clamp(p * 2.5);
+  ctx.translate(x, y + (1 - e) * 35);
+  if (top) {
+    ctx.font = `700 ${topSize}px "Segoe UI", Arial, sans-serif`;
+    ctx.fillStyle = INK; ctx.textAlign = 'center';
+    ctx.fillText(top, 0, -mainSize * 0.65);
+  }
+  ctx.font = `900 ${mainSize}px "Segoe UI", Arial, sans-serif`;
+  const w1 = ctx.measureText(bold + ' ').width;
+  ctx.font = `400 ${mainSize}px "Segoe UI", Arial, sans-serif`;
+  const w2 = ctx.measureText(light).width;
+  let cx = -(w1 + w2) / 2;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.font = `900 ${mainSize}px "Segoe UI", Arial, sans-serif`;
+  ctx.fillStyle = INK; ctx.fillText(bold, cx, 0);
+  cx += w1;
+  ctx.font = `400 ${mainSize}px "Segoe UI", Arial, sans-serif`;
+  ctx.fillStyle = MUTED; ctx.fillText(light, cx, 0);
+  ctx.restore();
+}
+
+function drawAvatar(av, x, y, h, p = 1, flip = false) {
+  const e = easeOutExpo(p);
+  if (e <= 0.01) return;
+  const w = (av.width / av.height) * h;
+  ctx.save();
+  ctx.globalAlpha = clamp(p * 2.4);
+  ctx.translate(x, y + (1 - e) * 90);
+  if (flip) ctx.scale(-1, 1);
+  ctx.shadowColor = 'rgba(0,0,0,0.28)'; ctx.shadowBlur = 24;
+  ctx.drawImage(av, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}
+
+function drawCursor(x, y, clicking = false) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(clicking ? 0.85 : 1.0, clicking ? 0.85 : 1.0);
+  ctx.fillStyle = WHITE; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(0, 42); ctx.lineTo(12, 32); ctx.lineTo(22, 48); ctx.lineTo(30, 44); ctx.lineTo(20, 28); ctx.lineTo(34, 26);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+window.seek = function (t) {
+  ctx.clearRect(0, 0, W, H);
+
+  // 1. Prompt-to-UI Pills + Cursor Click (0.0 -> 2.2s, ref_vid_05)
+  if (t < 2.2) {
+    ctx.fillStyle = '#0D1017';
+    ctx.fillRect(0, 0, W, H);
+    const pills = ['Create', 'Animate', 'Code'];
+    const clickP = invLerp(0.75, 1.05, t);
+    pills.forEach((lbl, i) => {
+      const pop = easeOutBack(invLerp(i * 0.14, i * 0.14 + 0.35, t));
+      const x = 230 + i * 310, y = 780;
+      ctx.save();
+      ctx.translate(x, y); ctx.scale(pop, pop);
+      const active = i === 1 && clickP > 0.5;
+      ctx.fillStyle = active ? RED : 'rgba(255,255,255,0.08)';
+      ctx.strokeStyle = active ? WHITE : 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.roundRect(-130, -44, 260, 88, 44); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = WHITE; ctx.font = '800 30px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(lbl, 0, 0);
+      ctx.restore();
+    });
+
+    // Prompt input box
+    const boxP = easeOutExpo(invLerp(1.0, 1.5, t));
+    if (boxP > 0.01) {
+      ctx.save();
+      ctx.translate(W / 2, 1020); ctx.scale(boxP, boxP);
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.roundRect(-380, -64, 760, 128, 24); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = WHITE; ctx.font = '700 34px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const typed = 'Motion Design IA en 1 prompt.'.slice(0, Math.floor(invLerp(1.15, 2.0, t) * 28));
+      ctx.fillText(typed, 0, 0);
+      ctx.restore();
+    }
+
+    const curX = lerp(820, 540, easeOutCubic(invLerp(0.1, 0.8, t)));
+    const curY = lerp(1200, 790, easeOutCubic(invLerp(0.1, 0.8, t)));
+    drawCursor(curX, curY, clickP > 0.3 && clickP < 0.8);
+  }
+
+  // 2. Editorial Red Circle + Ghost Type + Avatar (2.2 -> 4.6s, ref_vid_02)
+  else if (t < 4.6) {
+    const lt = t - 2.2;
+    ctx.fillStyle = CREAM; ctx.fillRect(0, 0, W, H);
+    drawGhostBgWord('IDEAS', 1380, 320, 0.12);
+    const rP = easeOutBack(invLerp(0.0, 0.45, lt));
+    ctx.fillStyle = RED;
+    ctx.beginPath(); ctx.arc(540, 1080, 420 * rP, 0, Math.PI * 2); ctx.fill();
+    drawAvatar(avFront, 540, 1220, 1140, invLerp(0.1, 0.55, lt));
+    drawMixedType('IT’S NOT ABOUT', 'the', 'skills', 540, 420, invLerp(0.25, 0.9, lt), 44, 104);
+    drawCornerHUD(2, 8);
+  }
+
+  // 3. Bento-Grid UI Pan & Live Counters (4.6 -> 7.2s, ref_vid_03)
+  else if (t < 7.2) {
+    const lt = t - 4.6;
+    ctx.fillStyle = SILVER; ctx.fillRect(0, 0, W, H);
+    const panX = lerp(80, -80, easeInOutCubic(invLerp(0, 2.6, lt)));
+    const zoom = lerp(1.0, 1.12, easeOutCubic(invLerp(0, 2.6, lt)));
+    ctx.save();
+    ctx.translate(W / 2 + panX, H / 2); ctx.scale(zoom, zoom); ctx.translate(-W / 2, -H / 2);
+
+    // Bento Card 1 (Dark)
+    ctx.fillStyle = INK;
+    ctx.beginPath(); ctx.roundRect(110, 340, 410, 440, 42); ctx.fill();
+    ctx.fillStyle = LIME; ctx.font = '900 96px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('60', 165, 520);
+    ctx.fillStyle = WHITE; ctx.font = '700 32px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('FPS FLUIDE', 165, 610);
+
+    // Bento Card 2 (White)
+    ctx.fillStyle = WHITE;
+    ctx.beginPath(); ctx.roundRect(560, 340, 410, 440, 42); ctx.fill();
+    const pct = Math.floor(easeOutExpo(invLerp(0.2, 2.0, lt)) * 100);
+    ctx.fillStyle = RED; ctx.font = '900 92px "Segoe UI", Arial, sans-serif';
+    ctx.fillText(`${pct}%`, 615, 520);
+    ctx.fillStyle = INK; ctx.font = '700 32px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('RENDU IA', 615, 610);
+
+    // Bento Card 3 (Wide bottom Dark)
+    ctx.fillStyle = INK;
+    ctx.beginPath(); ctx.roundRect(110, 820, 860, 420, 42); ctx.fill();
+    ctx.fillStyle = WHITE; ctx.font = '800 44px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('FULL HD · 1080×1920', 170, 960);
+    ctx.fillStyle = LIME;
+    ctx.beginPath(); ctx.roundRect(170, 1050, 740 * (pct / 100), 28, 14); ctx.fill();
+    ctx.restore();
+    drawCornerHUD(3, 8);
+  }
+
+  // 4. Clean Cream + Italic Serif + Rolling Counter (7.2 -> 9.8s, ref_vid_04)
+  else if (t < 9.8) {
+    const lt = t - 7.2;
+    ctx.fillStyle = '#F5F3EE'; ctx.fillRect(0, 0, W, H);
+    drawCornerHUD(4, 8);
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.fillStyle = INK;
+    ctx.font = 'italic 700 108px Georgia, serif';
+    ctx.fillText('Ton avatar', W / 2, 540);
+    ctx.font = '900 76px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('DEVIENT LE HÉROS', W / 2, 660);
+    ctx.restore();
+    drawAvatar(avPoint, 540, 1240, 1050, invLerp(0.1, 0.6, lt));
+  }
+
+  // 5. Red Square Frame + Neural Brain Collage (9.8 -> 12.6s, ref_vid_02)
+  else if (t < 12.6) {
+    const lt = t - 9.8;
+    ctx.fillStyle = CREAM; ctx.fillRect(0, 0, W, H);
+    drawGhostBgWord('PROMPT', 1420, 210, 0.14);
+    const sqP = easeOutBack(invLerp(0.0, 0.45, lt));
+    ctx.save();
+    ctx.translate(W / 2, 760); ctx.scale(sqP, sqP);
+    ctx.strokeStyle = RED; ctx.lineWidth = 28;
+    ctx.strokeRect(-260, -260, 520, 520);
+    ctx.drawImage(imgBrain, -210, -210, 420, 420);
+    ctx.restore();
+    drawMixedType('FROM ONE', 'simple', 'prompt', 540, 1220, invLerp(0.3, 0.9, lt), 42, 92);
+    drawCornerHUD(5, 8);
+  }
+
+  // 6. 3D-Tilted Glowing UI Color-Morph (12.6 -> 15.4s, ref_vid_05)
+  else if (t < 15.4) {
+    const lt = t - 12.6;
+    ctx.fillStyle = '#0B0E17'; ctx.fillRect(0, 0, W, H);
+    const morph = easeInOutCubic(invLerp(0.9, 1.8, lt));
+    const r = Math.round(lerp(217, 37, morph));
+    const g = Math.round(lerp(119, 99, morph));
+    const b = Math.round(lerp(6, 235, morph));
+
+    ctx.save();
+    ctx.translate(W / 2, 860);
+    ctx.rotate(lerp(-0.08, 0.04, morph));
+    const grd = ctx.createLinearGradient(-340, -260, 340, 260);
+    grd.addColorStop(0, `rgb(${r},${g},${b})`);
+    grd.addColorStop(1, '#0F172A');
+    ctx.fillStyle = grd;
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(-360, -280, 720, 560, 36); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = WHITE; ctx.font = '900 58px "Segoe UI", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Motion Design', 0, -40);
+    ctx.fillText('Automatisé.', 0, 45);
+    ctx.restore();
+  }
+
+  // 7. Rapid 3-Word Kinetic Cuts (15.4 -> 18.0s)
+  else if (t < 18.0) {
+    const lt = t - 15.4;
+    const words = ['APPRENDRE', 'TESTER', 'CRÉER'];
+    const avs = [avThink, avPoint, avArms];
+    const idx = Math.min(2, Math.floor(lt / 0.86));
+    const wt = lt - idx * 0.86;
+    ctx.fillStyle = idx === 2 ? RED : CREAM;
+    ctx.fillRect(0, 0, W, H);
+    drawAvatar(avs[idx], 540, 1220, 1080, invLerp(0, 0.3, wt));
+    ctx.save();
+    ctx.fillStyle = idx === 2 ? WHITE : INK;
+    ctx.font = '900 112px "Segoe UI", Arial Black, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(words[idx], W / 2, 480);
+    ctx.restore();
+    drawCornerHUD(7, 8);
+  }
+
+  // 8. Clean Closing Lockup (18.0 -> 20.0s)
+  else {
+    const lt = t - 18.0;
+    ctx.fillStyle = CREAM; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = RED;
+    ctx.beginPath(); ctx.arc(540, 1140, 400, 0, Math.PI * 2); ctx.fill();
+    drawAvatar(avArms, 540, 1240, 1120, invLerp(0, 0.4, lt));
+    drawMixedType('CE N’EST QUE LE DÉBUT', 'EXPLORE', 'avec Omar', 540, 430, invLerp(0.1, 0.8, lt), 40, 92);
+    drawCornerHUD(8, 8);
+    if (lt > 1.5) {
+      ctx.fillStyle = `rgba(17,18,21,${easeInCubic(invLerp(1.5, 2.0, lt))})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  // Subtle film grain on light editorial scenes
+  ctx.save();
+  ctx.translate((Math.floor(t * 24) * 37) % 256, (Math.floor(t * 24) * 53) % 256);
+  ctx.fillStyle = grainPattern;
+  ctx.fillRect(-256, -256, W + 512, H + 512);
+  ctx.restore();
+};
+
+window.drawFrame = window.seek;
+</script>
+</body>
+</html>

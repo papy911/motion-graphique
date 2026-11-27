@@ -1,0 +1,15 @@
+{
+  "targetLufs": -14,
+  "truePeakDbtp": -1.5,
+  "lra": 11,
+  "sampleRate": 48000,
+  "bitrate": "320k",
+  "codec": "aac",
+  "levelsDb": {
+    "voice": 0,
+    "sfx": -6,
+    "music": -18
+  },
+  "duckingDb": -10,
+  "syncToleranceMs": 16
+}

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #EAE6DD; }
+  canvas { display: block; width: 1080px; height: 1920px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script type="module">
+import { resolveTimelineAt } from '../engine/timeline.js';
+import { lerp, invLerp, easeOutCubic } from '../engine/easings.js';
+import {
+  drawPaperBackground, drawTornPaperEdge, drawTape, drawClothesLine,
+  drawPolaroid, drawGoldFrame, drawHangingLamp, drawFormSheet, drawPencil,
+  drawNotebook, drawKineticText, drawStampText, drawBrushNumber, drawCaptions, drawCutout
+} from '../components/mixedMedia.js';
+import {
+  drawFilmGrain, drawVignette, drawPeepholeVignette, drawLensFlare, drawFlash, drawGlitchSlices
+} from '../effects/postfx.js';
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = 1080, H = 1920;
+
+const params = new URLSearchParams(location.search);
+const timelineUrl = params.get('timeline') || '../../projects/style_demo/timeline.json';
+
+const [style, timeline] = await Promise.all([
+  fetch('../../config/style.json').then(r => r.json()),
+  fetch(timelineUrl).then(r => r.json())
+]);
+
+// Préchargement des images déclarées dans timeline.json + détourage blanc->alpha si demandé
+const imageMap = {};
+function loadImg(src) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = rej;
+    img.src = src;
+  });
+}
+function makeCutout(img) {
+  const oc = document.createElement('canvas');
+  oc.width = img.width; oc.height = img.height;
+  const g = oc.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const id = g.getImageData(0, 0, oc.width, oc.height);
+  const d = id.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = (d[i] + d[i + 1] + d[i + 2]) / 3;
+    if (lum > 236) d[i + 3] = 0;
+    else if (lum > 210) d[i + 3] = Math.round(((236 - lum) / 26) * 255);
+  }
+  g.putImageData(id, 0, 0);
+  return oc;
+}
+
+for (const [key, entry] of Object.entries(timeline.assets || {})) {
+  const src = typeof entry === 'string' ? entry : entry.src;
+  const img = await loadImg('../../' + src);
+  imageMap[key] = entry.cutout ? makeCutout(img) : img;
+}
+
+window.seek = function (t) {
+  const state = resolveTimelineAt(timeline, t);
+  if (!state) return;
+  const { scene, lt, progress } = state;
+
+  // Micro-mouvement caméra permanent (100% -> 107%)
+  const camScale = lerp(1.0, 1.07, easeOutCubic(progress));
+  ctx.save();
+  ctx.translate(W / 2, H / 2);
+  ctx.scale(camScale, camScale);
+  ctx.translate(-W / 2, -H / 2);
+
+  drawPaperBackground(ctx, W, H, scene.bg || 'paperCream', style, t);
+
+  const img = scene.asset ? imageMap[scene.asset] : null;
+  const cutout = scene.cutout ? imageMap[scene.cutout] : null;
+
+  if (scene.layout === 'polaroidLine') {
+    drawClothesLine(ctx, W, 620, Math.sin(t * 2));
+    drawPolaroid(ctx, 540, 820, 620, 720, -0.06 + Math.sin(t * 2) * 0.03, img, scene.sub || '', true, style);
+    if (scene.number) drawBrushNumber(ctx, scene.number, 540, 750, 210, '#2C3A47', style);
+    drawLensFlare(ctx, 640, 480, 210, 0.85);
+  } else if (scene.layout === 'goldFrame') {
+    drawGoldFrame(ctx, 540, 860, 620, 760, img, style);
+    drawHangingLamp(ctx, 540, 320, Math.sin(t * 2));
+    if (scene.stamp) drawStampText(ctx, scene.stamp, 540, 900, invLerp(0.35, 0.75, lt), -0.2, style);
+  } else if (scene.layout === 'blueDesk') {
+    drawFormSheet(ctx, 520, 900, 680, 960, -0.04, scene.formTitle || 'DOSSIER');
+    drawPencil(ctx, 370 + Math.sin(t * 3) * 10, 660, 0.72, 420);
+    if (scene.number) drawKineticText(ctx, scene.number, 430, 1080, 160, invLerp(0.15, 0.55, lt), { color: '#111215', hatched: true }, style);
+  } else if (scene.layout === 'collageNotebook') {
+    drawTornPaperEdge(ctx, 80, 360, 920, 560, 12, '#FAF8F4');
+    if (img) ctx.drawImage(img, 140, 390, 800, 500);
+    drawTape(ctx, 180, 370, -0.45);
+    drawTape(ctx, 890, 380, 0.35);
+    drawNotebook(ctx, 360, 1180, 520, 440, scene.bullets || [], invLerp(0.2, 1.4, lt), style);
+    if (cutout) drawCutout(ctx, cutout, 760, 1190, 540, invLerp(0.1, 0.6, lt));
+  } else if (scene.layout === 'peephole') {
+    if (img) ctx.drawImage(img, 120, 340, 840, 1180);
+    drawPeepholeVignette(ctx, W, H, 420);
+  }
+
+  if (scene.headline) {
+    drawKineticText(ctx, scene.headline, 540, scene.headlineY || 1440, scene.headlineSize || 92, invLerp(0.1, 0.45, lt), {
+      color: scene.headlineColor || (scene.bg === 'darkGrid' || scene.bg === 'crimsonWallpaper' ? '#FFFFFF' : '#111215'),
+      hatched: Boolean(scene.hatched)
+    }, style);
+  }
+
+  ctx.restore();
+
+  if (scene.glitch && lt < 0.35) drawGlitchSlices(ctx, W, H, t, 1 - lt / 0.35);
+  if (lt < 0.14) drawFlash(ctx, W, H, (0.14 - lt) / 0.14 * 0.55);
+  drawCaptions(ctx, W, H, scene.caption, style);
+  drawFilmGrain(ctx, W, H, t, style.textures?.grainOpacity ?? 0.08);
+  drawVignette(ctx, W, H, style.textures?.vignetteStrength ?? 0.35);
+};
+
+window.drawFrame = window.seek;
+</script>
+</body>
+</html>

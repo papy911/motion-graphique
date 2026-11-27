@@ -1,0 +1,30 @@
+# LOG – Sensibilisation IA & Vie Privée
+
+- `2026-11-22 15:45` [init] Created `PROJECT.md`, `PROGRESS.md`, `LOG.md`, and initial `plan/storyboard.md`. Waiting for user narration audio or timing confirmation before building scenes (`SKILL.md` rule 9).
+- `2026-11-22 15:49` [preview] Generated and inspected 40s contact sheet `renders/previews/sheet_0-40.jpg` (8x5, 1 fps).
+- `2026-11-22 15:58` [render] Rendered final 1080x1920 30fps MP4 (40.0s, 1200 frames, H.264 yuv420p, faststart) to `renders/final/ia_vie_privee_v1.mp4`.
+- `2026-11-22 16:04` [preview] Redesigned `src/scene.html` to v2 (light cream grid, dashed selection boxes, crimson wave, reactive spring animations, 30s) and verified `renders/previews/sheet_0-30.jpg`.
+- `2026-11-22 16:18` [render] Rendered final v2 MP4 (1080x1920, 30 fps, 30.0s, 900 frames) to `renders/final/ia_vie_privee_v2.mp4`.
+- `2026-11-22 16:27` [preview] Built v3 Three.js 3D + XXL kinetic typography (`src/scene.html`) and verified `renders/previews/sheet_0-31.jpg`.
+- `2026-11-22 16:33` [render] Rendered final v3 MP4 (1080x1920, 30 fps, 31.0s, 930 frames) to `renders/final/ia_vie_privee_v3.mp4`.
+- `2026-11-22 16:40` [assets] Generated 4 photorealistic 9:16 studio images (`assets/images/*.jpg`) and procedural SFX track (`cache/sfx_mix.wav`).
+- `2026-11-22 16:45` [render] Rendered final v4 MP4 with synced SFX (`renders/final/ia_vie_privee_v4.mp4`).
+- `2026-11-22 17:19` [preview] Built v5 (20s fast-paced editorial style matching user's 3 references) and verified `renders/previews/sheet_0-20.jpg`.
+- `2026-11-22 17:37` [render] Rendered final v5 MP4 (1080x1920, 30 fps, 20.0s, 600 frames, AAC 192k SFX) to `renders/final/ia_vie_privee_v5.mp4`.
+- `2026-11-22 17:45` [preview] Built v6 (avatar cutouts + red circle + retro VHS stereo poster style) and verified `renders/previews/sheet_0-20.jpg`.
+- `2026-11-22 17:59` [render] Rendered final v6 MP4 (1080x1920, 30 fps, 20.0s, 600 frames, AAC 192k SFX) to `renders/final/ia_vie_privee_v6.mp4`.
+- `2026-11-22 18:08` [preview] Built v7 (54s, 4D tesseract + 4D time-echo avatar trails + orbital camera) and verified `renders/previews/sheet_0-54.jpg`.
+- `2026-11-22 18:58` [render] Rendered final v7 Full HD 120fps silent MP4 (1080x1920, 120 fps, 54.0s, 6480 frames) to `renders/final/ia_vie_privee_v7_120fps.mp4`.
+- `2026-11-23 00:08` [refactor] Audit & refonte complète : nettoyage racine, archivage v1-v7, verrouillage `docs/STYLE_GUIDE.md` + `config/*.json` depuis 7 références, découpage modulaire (`src/engine/`, `src/components/`, `src/effects/`, `src/scenes/loader.html`), rendu parallèle `src/render.js`, QA et tests unitaires.
+- `2026-11-23 00:11` [remix] Integrated Type B filmed-video workflow (`docs/REMIX_WORKFLOW.md`), intensity presets + retake keyword `"coupe"` in `config/style.json`, and `src/pipeline/remix.mjs`.
+- `2026-11-23 00:34` [render] Rendered `renders/final/2026-11-23_explore_ia_omar_v1_60fps.mp4` (1080x1920, 60 fps, 62.0s, 3720 frames, CRF 16, AAC 320k, -14 LUFS).
+- `2026-11-23 01:03` [render] Rendered v2 `renders/final/2026-11-23_explore_ia_omar_v2_60fps.mp4` (1080x1920, 60 fps, 62.0s, CRF 16, AAC 320k, fr-FR-HenriNeural male voice, no avatar ring, brighter hanging lamp spotlight).
+- `2026-11-23 11:01` [render] Rendered v3 `renders/final/2026-11-23_explore_ia_omar_v3_120fps.mp4` (1080x1920, 120 fps, 62.0s, 7440 frames, silent, beige/red/gray/black 4D + newspaper scraps + 5 distinct transitions).
+- `2026-11-23 12:07` [render] Rendered v4 `renders/final/2026-11-23_explore_ia_omar_v4_120fps.mp4` (1080x1920, 120 fps, 62.0s, 7440 frames, crimson/cream engraved editorial reference style).
+- `2026-11-23 19:30` [analysis] Analyzed 5 uploaded reference videos (`references/ref_vid_01..05.mp4`), generated contact sheets in `references/_analysis/`, and updated `analysis.json` + `docs/STYLE_GUIDE.md`.
+- `2026-11-23 19:37` [render] Rendered `renders/final/2026-11-23_vitrine_5_styles_v1_60fps.mp4` (1080x1920, 60 fps, 20.0s, 1200 frames, silent, 5-reference-style fusion with user avatar).
+- `2026-11-23 19:45` [research] Researched mixed-media editorial, Bento Grid UI, and 9:16 retention techniques online; added `posterizeTime` (12fps stop-motion) + `spring` physics to `src/engine/easings.js`, updated `docs/STYLE_GUIDE.md`, and verified tests.
+- `2026-11-23 19:56` [render] Rendered `renders/final/2026-11-23_3_erreurs_ia_16x9_v1_60fps.mp4` (16:9, 1920x1080, 60 fps, 24.0s, 1440 frames, CRF 16, yuv420p, faststart, silent).
+- `2026-11-23 20:01` [organize] Cleaned 20k+ cached frames & `debug.log`, archived old renders/previews/legacy scripts, organized `projects/2026-11-23_explore_ia_omar/audio/`, added `npm run new` (`scripts/new-project.mjs`), and updated `README.md` + `PROJECT.md`.
+- `2026-11-24 22:57` [render] Rendered `renders/final/2026-11-24_dgpsn_plateforme_v1_120fps.mp4` (16:9, 1920x1080, 120 fps, 60.0s, 7200 frames, CRF 16, yuv420p, faststart, silent).
+- `2026-11-24 23:51` [render] Rendered v2 SaaS commercial `renders/final/2026-11-24_dgpsn_plateforme_v2_60fps.mp4` (16:9, 1920x1080, 60 fps, 60.0s, 3600 frames, CRF 16, yuv420p, faststart, silent); archived v1.

@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #2A0306; }
+  canvas { display: block; width: 1080px; height: 1920px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script type="module">
+import { clamp, lerp, invLerp, mulberry32, easeOutCubic, easeInCubic, easeInOutCubic, easeOutExpo, easeOutBack } from '../../src/engine/easings.js';
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = 1080, H = 1920;
+
+const CRIMSON_CENTER = '#6E0D13';
+const CRIMSON_EDGE = '#1C0204';
+const CREAM = '#E2DDD2';
+const CREAM_BRIGHT = '#F2EFE6';
+const INK = '#111215';
+const RED_BRIGHT = '#D6000D';
+
+function loadImg(src) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = rej;
+    img.src = src;
+  });
+}
+
+// High-contrast engraved/stipple B&W cutout with warm cream highlights (matches reference)
+function makeEngravedCutout(img) {
+  const oc = document.createElement('canvas');
+  oc.width = img.width; oc.height = img.height;
+  const g = oc.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const id = g.getImageData(0, 0, oc.width, oc.height);
+  const d = id.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = (d[i] + d[i + 1] + d[i + 2]) / 3;
+    if (lum > 236) {
+      d[i + 3] = 0;
+    } else {
+      // S-curve contrast + warm cream tint on highlights
+      const norm = lum / 236;
+      const c = norm < 0.5 ? 2 * norm * norm : 1 - Math.pow(-2 * norm + 2, 2) / 2;
+      d[i] = Math.min(255, Math.round(c * 242));
+      d[i + 1] = Math.min(255, Math.round(c * 238));
+      d[i + 2] = Math.min(255, Math.round(c * 228));
+      if (lum > 210) d[i + 3] = Math.round(((236 - lum) / 26) * 255);
+    }
+  }
+  g.putImageData(id, 0, 0);
+  return oc;
+}
+
+const [rawPoint, rawArms, rawFront, rawThink] = await Promise.all([
+  loadImg('../../assets/images/cutouts/avatar_point.jpg'),
+  loadImg('../../assets/images/cutouts/avatar_arms.jpg'),
+  loadImg('../../assets/images/cutouts/avatar_front.jpg'),
+  loadImg('../../assets/images/cutouts/avatar_think.jpg')
+]);
+const avPoint = makeEngravedCutout(rawPoint);
+const avArms = makeEngravedCutout(rawArms);
+const avFront = makeEngravedCutout(rawFront);
+const avThink = makeEngravedCutout(rawThink);
+
+// Film grain tile
+const grainCanvas = document.createElement('canvas');
+grainCanvas.width = 256; grainCanvas.height = 256;
+const gCtx = grainCanvas.getContext('2d');
+const gData = gCtx.createImageData(256, 256);
+const rngG = mulberry32(777);
+for (let i = 0; i < gData.data.length; i += 4) {
+  const v = Math.floor(rngG() * 255);
+  gData.data[i] = v; gData.data[i + 1] = v; gData.data[i + 2] = v; gData.data[i + 3] = 20;
+}
+gCtx.putImageData(gData, 0, 0);
+const grainPattern = ctx.createPattern(grainCanvas, 'repeat');
+
+function drawCrimsonBackdrop(t, variant = 'dark') {
+  if (variant === 'cream') {
+    const grd = ctx.createRadialGradient(W * 0.5, H * 0.45, 120, W * 0.5, H * 0.5, 1150);
+    grd.addColorStop(0, CREAM_BRIGHT);
+    grd.addColorStop(1, '#BEB8AB');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    const grd = ctx.createRadialGradient(W * 0.5, H * 0.48, 80, W * 0.5, H * 0.5, 1120);
+    grd.addColorStop(0, CRIMSON_CENTER);
+    grd.addColorStop(1, CRIMSON_EDGE);
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// Organic concave arch cutout (exact match to top center shape in reference!)
+function drawOrganicCutout(cx, cy, color = CREAM, t = 0) {
+  const oc = document.createElement('canvas');
+  oc.width = 560; oc.height = 360;
+  const g = oc.getContext('2d');
+  g.fillStyle = color;
+  g.fillRect(0, 0, 560, 360);
+  g.globalCompositeOperation = 'destination-out';
+  const dy = Math.sin(t * 1.5) * 12;
+  g.beginPath(); g.arc(0, 260 + dy, 250, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(560, 260 - dy, 250, 0, Math.PI * 2); g.fill();
+  ctx.save();
+  ctx.drawImage(oc, cx - 280, cy - 180);
+  ctx.restore();
+}
+
+// Hand-drawn distressed chalk/brush crosshatch marks (exact match to right side of reference!)
+function drawChalkCross(x, y, scale, progress, color = 'rgba(242,239,230,0.65)') {
+  const e = easeOutExpo(progress);
+  if (e <= 0.01) return;
+  const rng = mulberry32(314);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = color;
+  ctx.lineCap = 'round';
+  const strokes = [
+    [-80, -180, -65, 140],
+    [-140, -110, 120, -125],
+    [40, -40, 55, 210],
+    [-20, 120, 160, 105]
+  ];
+  strokes.forEach(([x1, y1, x2, y2], idx) => {
+    const p = clamp((e - idx * 0.12) * 2.2);
+    if (p <= 0) return;
+    for (let j = 0; j < 4; j++) {
+      ctx.lineWidth = 3 + rng() * 4;
+      ctx.beginPath();
+      ctx.moveTo(x1 + (rng() - 0.5) * 12, y1 + (rng() - 0.5) * 12);
+      ctx.lineTo(lerp(x1, x2, p) + (rng() - 0.5) * 12, lerp(y1, y2, p) + (rng() - 0.5) * 12);
+      ctx.stroke();
+    }
+  });
+  ctx.restore();
+}
+
+// Newspaper scrap inset ("effet journal")
+function drawNewsScrap(x, y, w, h, rot, title, progress) {
+  const e = easeOutBack(progress);
+  if (e <= 0.01) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.scale(e, e);
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 24;
+  ctx.fillStyle = CREAM;
+  ctx.fillRect(-w / 2, -h / 2, w, h);
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.strokeRect(-w / 2 + 12, -h / 2 + 12, w - 24, h - 24);
+  ctx.fillStyle = RED_BRIGHT;
+  ctx.font = '900 32px Georgia, serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(title, -w / 2 + 26, -h / 2 + 52);
+  ctx.fillStyle = 'rgba(17,18,21,0.65)';
+  for (let ly = -h / 2 + 94; ly < h / 2 - 28; ly += 20) {
+    ctx.fillRect(-w / 2 + 26, ly, w - 52, 8);
+  }
+  ctx.restore();
+}
+
+function drawAvatar(av, cx, cy, h, progress = 1, flipX = false, cropHead = false) {
+  const e = easeOutBack(progress);
+  if (e <= 0.01) return;
+  const w = (av.width / av.height) * h;
+  ctx.save();
+  ctx.globalAlpha = clamp(progress * 2.2);
+  ctx.translate(cx, cy + (1 - e) * 70);
+  ctx.scale(e * (flipX ? -1 : 1), e);
+  ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 32;
+  if (cropHead) {
+    // Clean upper-body / portrait crop centered on face & sunglasses
+    ctx.beginPath();
+    ctx.ellipse(0, -h * 0.34, w * 0.34, h * 0.17, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(av, -w / 2, -h / 2, w, h);
+  } else {
+    ctx.drawImage(av, -w / 2, -h / 2, w, h);
+  }
+  ctx.restore();
+}
+
+// Editorial Bold Serif Typography (exact match to "AND / SOMETHING / AGING")
+function drawSerifWord(text, x, y, size, progress, opts = {}) {
+  if (progress <= 0) return;
+  const { color = CREAM_BRIGHT, glow = 'rgba(255, 245, 230, 0.45)', rot = 0 } = opts;
+  const e = easeOutBack(progress);
+  const sc = lerp(0.5, 1.0, e);
+  ctx.save();
+  ctx.globalAlpha = clamp(progress * 2.5);
+  ctx.translate(x, y + (1 - e) * 38);
+  ctx.rotate(rot);
+  ctx.scale(sc, sc);
+  ctx.font = `900 ${size}px Georgia, "Times New Roman", serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 26; }
+  ctx.fillStyle = color;
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
+}
+
+function drawTransition(t) {
+  const cuts = [
+    { at: 8.0, type: 'paperTear' },
+    { at: 20.0, type: 'redWave' },
+    { at: 32.0, type: 'iris' },
+    { at: 44.0, type: 'blinds' },
+    { at: 54.0, type: 'flash' }
+  ];
+  for (const c of cuts) {
+    const dt = t - c.at;
+    if (Math.abs(dt) >= 0.22) continue;
+    const p = 1 - Math.abs(dt) / 0.22;
+    ctx.save();
+    if (c.type === 'paperTear') {
+      const rng = mulberry32(55);
+      const xEdge = W * p;
+      ctx.fillStyle = CREAM;
+      ctx.beginPath(); ctx.moveTo(0, 0);
+      for (let y = 0; y <= H; y += 36) ctx.lineTo(xEdge + (rng() - 0.5) * 44, y);
+      ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+    } else if (c.type === 'redWave') {
+      ctx.fillStyle = RED_BRIGHT;
+      ctx.fillRect(0, (1 - p) * H * 0.5, W, H * p);
+    } else if (c.type === 'iris') {
+      ctx.fillStyle = CRIMSON_EDGE;
+      ctx.beginPath(); ctx.arc(W / 2, H / 2, p * 1250, 0, Math.PI * 2); ctx.fill();
+    } else if (c.type === 'blinds') {
+      ctx.fillStyle = CREAM;
+      for (let i = 0; i < 6; i++) ctx.fillRect(i * (W / 6), 0, (W / 6) * p, H);
+    } else {
+      ctx.fillStyle = `rgba(255,250,240,${p * 0.85})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.restore();
+  }
+}
+
+window.seek = function (t) {
+  let sceneIdx = 1, lt = t;
+  if (t < 8.0) { sceneIdx = 1; lt = t; }
+  else if (t < 20.0) { sceneIdx = 2; lt = t - 8.0; }
+  else if (t < 32.0) { sceneIdx = 3; lt = t - 20.0; }
+  else if (t < 44.0) { sceneIdx = 4; lt = t - 32.0; }
+  else if (t < 54.0) { sceneIdx = 5; lt = t - 44.0; }
+  else { sceneIdx = 6; lt = t - 54.0; }
+
+  // 2.5D Camera micro-zoom + gentle drift
+  const camZoom = lerp(1.0, 1.09, easeOutCubic(lt / 10.0));
+  ctx.save();
+  ctx.translate(W / 2, H / 2);
+  ctx.scale(camZoom, camZoom);
+  ctx.translate(-W / 2, -H / 2);
+
+  const isCreamScene = sceneIdx === 2 || sceneIdx === 5;
+  drawCrimsonBackdrop(t, isCreamScene ? 'cream' : 'dark');
+
+  // Top organic cutout & chalk crosshatch (signature of reference!)
+  if (!isCreamScene) {
+    drawOrganicCutout(540, 120, CREAM, t);
+    drawChalkCross(920, 480, 1.25, invLerp(0.1, 0.9, lt));
+  } else {
+    drawOrganicCutout(540, 120, CRIMSON_CENTER, t);
+    drawChalkCross(140, 460, 1.1, invLerp(0.1, 0.9, lt), 'rgba(17,18,21,0.55)');
+  }
+
+  const breatheY = Math.sin(t * 2.8) * 16;
+
+  // ========== 1. HOOK (0 -> 8s) ==========
+  if (sceneIdx === 1) {
+    if (lt < 3.0) {
+      drawAvatar(avFront, 540, 1460 + breatheY, 1750, invLerp(0.0, 0.6, lt), false, true);
+      drawSerifWord('TU PEUX', 260, 1180, 72, invLerp(0.15, 0.6, lt));
+      drawSerifWord('CRÉER ÇA ?', 540, 1380, 124, invLerp(0.45, 1.0, lt));
+    } else {
+      drawAvatar(avPoint, 560, 1120 + breatheY, 1160, invLerp(3.0, 3.6, lt));
+      drawSerifWord('SANS ÊTRE', 280, 620, 56, invLerp(3.1, 3.6, lt));
+      drawSerifWord('MOTION DESIGNER ?', 540, 1460, 66, invLerp(3.5, 4.1, lt));
+    }
+  }
+  // ========== 2. DÉMONSTRATION (8 -> 20s) ==========
+  else if (sceneIdx === 2) {
+    drawNewsScrap(240, 560, 320, 400, -0.1, 'CODE + IA', invLerp(0.2, 0.8, lt));
+    drawNewsScrap(830, 620, 300, 380, 0.09, 'MOTION 2.5D', invLerp(0.6, 1.2, lt));
+    drawAvatar(avPoint, 540, 1140 + breatheY, 1140, invLerp(0.1, 0.6, lt));
+    if (lt < 4.0) {
+      drawSerifWord('TEXTES EXPLOSIFS', 540, 1450, 84, invLerp(0.2, 0.7, lt), { color: INK, glow: null });
+    } else if (lt < 8.0) {
+      drawSerifWord('COLLAGE & JOURNAL', 540, 1450, 78, invLerp(4.1, 4.6, lt), { color: RED_BRIGHT, glow: null });
+    } else {
+      drawSerifWord('CODE + IA', 540, 1450, 118, invLerp(8.1, 8.6, lt), { color: INK, glow: null });
+    }
+  }
+  // ========== 3. AVATAR (20 -> 32s) ==========
+  else if (sceneIdx === 3) {
+    drawNewsScrap(220, 540, 310, 390, -0.08, 'SCRIPT.JS', invLerp(0.3, 0.9, lt));
+    drawNewsScrap(840, 580, 310, 390, 0.08, 'TIMELINE', invLerp(0.6, 1.2, lt));
+    drawAvatar(lt < 6 ? avArms : avPoint, 540, 1120 + breatheY, 1180, invLerp(0.1, 0.6, lt));
+    drawSerifWord('TON AVATAR', 540, 1380, 108, invLerp(0.25, 0.8, lt));
+    drawSerifWord('PERSONNAGE PRINCIPAL', 540, 1495, 58, invLerp(0.7, 1.2, lt));
+  }
+  // ========== 4. EXPLORATION DE L'IA (32 -> 44s) ==========
+  else if (sceneIdx === 4) {
+    const words = ['PROMPT', 'IA', 'ANIMATION', 'CRÉATIVITÉ'];
+    const idx = Math.min(3, Math.floor(lt / 3.0));
+    const wt = lt - idx * 3.0;
+    drawAvatar(idx % 2 === 0 ? avThink : avPoint, 540, idx === 1 ? 1480 + breatheY : 1100 + breatheY, idx === 1 ? 1750 : 1220, invLerp(0.0, 0.5, wt), idx % 2 === 1, idx === 1);
+    drawSerifWord(words[idx], 540, 1440, idx === 1 ? 185 : 118, invLerp(0.1, 0.6, wt));
+  }
+  // ========== 5. MESSAGE (44 -> 54s) ==========
+  else if (sceneIdx === 5) {
+    const msgs = ['APPRENDRE', 'EXPÉRIMENTER', 'CRÉER'];
+    const idx = Math.min(2, Math.floor(lt / 3.33));
+    const wt = lt - idx * 3.33;
+    drawAvatar(avArms, 540, 1120 + breatheY, 1180, invLerp(0.0, 0.5, wt));
+    drawSerifWord(msgs[idx], 540, 1450, idx === 2 ? 155 : 108, invLerp(0.1, 0.6, wt), {
+      color: idx === 2 ? RED_BRIGHT : INK,
+      glow: null
+    });
+  }
+  // ========== 6. OUTRO (54 -> 62s) ==========
+  else {
+    const fadeOut = 1 - easeInCubic(invLerp(6.5, 8.0, lt));
+    ctx.save();
+    ctx.globalAlpha = fadeOut;
+    drawAvatar(avArms, 540, 1100 + breatheY, 1180, invLerp(0.0, 0.6, lt));
+    if (lt < 3.6) {
+      drawSerifWord('CE N’EST QUE LE DÉBUT', 540, 1430, 68, invLerp(0.15, 0.75, lt));
+    } else {
+      drawSerifWord('EXPLORE L’IA', 540, 1370, 96, invLerp(3.6, 4.1, lt));
+      drawSerifWord('AVEC OMAR', 540, 1485, 108, invLerp(4.0, 4.5, lt));
+    }
+    ctx.restore();
+    if (lt > 6.5) {
+      ctx.fillStyle = `rgba(17, 18, 21, ${easeInCubic(invLerp(6.5, 7.9, lt))})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  ctx.restore();
+
+  // Film grain overlay
+  ctx.save();
+  ctx.translate((Math.floor(t * 24) * 37) % 256, (Math.floor(t * 24) * 53) % 256);
+  ctx.fillStyle = grainPattern;
+  ctx.fillRect(-256, -256, W + 512, H + 512);
+  ctx.restore();
+
+  drawTransition(t);
+};
+
+window.drawFrame = window.seek;
+</script>
+</body>
+</html>

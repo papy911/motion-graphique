@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #F5F3EE; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+import { clamp, lerp, invLerp, mulberry32, easeOutCubic, easeInCubic, easeInOutCubic, easeOutExpo, easeOutBack, posterizeTime, spring } from '../../src/engine/easings.js';
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = 1920, H = 1080;
+
+const CREAM = '#F5F3EE';
+const SILVER = '#E5E7EB';
+const INK = '#111215';
+const MUTED = '#525256';
+const RED = '#D6000D';
+const WHITE = '#FFFFFF';
+const LIME = '#A3E635';
+const CRIMSON_CENTER = '#6E0D13';
+const CRIMSON_EDGE = '#1C0204';
+
+function loadImg(src) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = rej;
+    img.src = src;
+  });
+}
+
+function makeCutout(img) {
+  const oc = document.createElement('canvas');
+  oc.width = img.width; oc.height = img.height;
+  const g = oc.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const id = g.getImageData(0, 0, oc.width, oc.height);
+  const d = id.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = (d[i] + d[i + 1] + d[i + 2]) / 3;
+    if (lum > 236) d[i + 3] = 0;
+    else if (lum > 210) d[i + 3] = Math.round(((236 - lum) / 26) * 255);
+  }
+  g.putImageData(id, 0, 0);
+  return oc;
+}
+
+const [rawPoint, rawArms, rawThink] = await Promise.all([
+  loadImg('../../assets/images/cutouts/avatar_point.jpg'),
+  loadImg('../../assets/images/cutouts/avatar_arms.jpg'),
+  loadImg('../../assets/images/cutouts/avatar_think.jpg')
+]);
+const avPoint = makeCutout(rawPoint);
+const avArms = makeCutout(rawArms);
+const avThink = makeCutout(rawThink);
+
+const grainCanvas = document.createElement('canvas');
+grainCanvas.width = 256; grainCanvas.height = 256;
+const gCtx = grainCanvas.getContext('2d');
+const gData = gCtx.createImageData(256, 256);
+const rngG = mulberry32(404);
+for (let i = 0; i < gData.data.length; i += 4) {
+  const v = Math.floor(rngG() * 255);
+  gData.data[i] = v; gData.data[i + 1] = v; gData.data[i + 2] = v; gData.data[i + 3] = 14;
+}
+gCtx.putImageData(gData, 0, 0);
+const grainPattern = ctx.createPattern(grainCanvas, 'repeat');
+
+function drawSwissGrid(bg = CREAM) {
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(17,18,21,0.055)'; ctx.lineWidth = 1.5;
+  for (let x = 0; x <= W; x += 80) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += 80) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+}
+
+function drawCornerHUD(idx, total, light = false) {
+  ctx.save();
+  const col = light ? 'rgba(255,255,255,0.45)' : 'rgba(17,18,21,0.45)';
+  ctx.strokeStyle = col; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(56, 86); ctx.lineTo(56, 56); ctx.lineTo(86, 56); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(W - 56, 86); ctx.lineTo(W - 56, 56); ctx.lineTo(W - 86, 56); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(56, H - 86); ctx.lineTo(56, H - 56); ctx.lineTo(86, H - 56); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(W - 56, H - 86); ctx.lineTo(W - 56, H - 56); ctx.lineTo(W - 86, H - 56); ctx.stroke();
+  ctx.fillStyle = col; ctx.font = '700 18px Consolas, monospace';
+  ctx.textAlign = 'left'; ctx.fillText(`0${idx} / 0${total}`, 104, 72);
+  ctx.textAlign = 'right'; ctx.fillText('16:9 · 60 FPS', W - 104, 72);
+  ctx.restore();
+}
+
+function drawAvatar(av, x, y, h, sVal = 1, flip = false) {
+  if (sVal <= 0.01) return;
+  const w = (av.width / av.height) * h;
+  ctx.save();
+  ctx.translate(x, y + (1 - sVal) * 60);
+  ctx.scale(sVal * (flip ? -1 : 1), sVal);
+  ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 26;
+  ctx.drawImage(av, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}
+
+function drawStamp(text, x, y, p, angle = -0.18) {
+  const e = easeOutBack(p);
+  if (e <= 0.01) return;
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(angle);
+  ctx.scale(lerp(2.0, 1.0, e), lerp(2.0, 1.0, e));
+  ctx.strokeStyle = RED; ctx.lineWidth = 8;
+  ctx.strokeRect(-180, -48, 360, 96);
+  ctx.fillStyle = RED; ctx.font = '900 58px Impact, Arial Black, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, 0, 3);
+  ctx.restore();
+}
+
+window.seek = function (t) {
+  ctx.clearRect(0, 0, W, H);
+  const st = posterizeTime(t, 12); // 12 fps stop-motion time for tactile collage elements
+
+  // 1. HOOK (0.0 -> 4.0s)
+  if (t < 4.0) {
+    drawSwissGrid(CREAM);
+    const s1 = spring(t, 300, 22);
+    ctx.fillStyle = RED;
+    ctx.beginPath(); ctx.arc(1400, 560, 360 * s1, 0, Math.PI * 2); ctx.fill();
+    drawAvatar(avPoint, 1380, 620 + Math.sin(st * 4) * 8, 860, spring(t - 0.1, 300, 22), true);
+
+    ctx.save();
+    ctx.translate(180, 340);
+    ctx.fillStyle = RED; ctx.font = '900 112px "Segoe UI", Arial Black, sans-serif';
+    ctx.fillText('3 ERREURS', 0, 0);
+    ctx.fillStyle = INK; ctx.font = 'italic 700 84px Georgia, serif';
+    ctx.fillText('qui ralentissent', 0, 120);
+    ctx.font = '900 96px "Segoe UI", Arial Black, sans-serif';
+    ctx.fillText('TES VIDÉOS IA.', 0, 240);
+    // Hand-drawn chalk underline
+    ctx.strokeStyle = RED; ctx.lineWidth = 8; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 285); ctx.lineTo(760 * easeOutExpo(invLerp(0.3, 0.9, t)), 280); ctx.stroke();
+    ctx.restore();
+    drawCornerHUD(1, 6);
+  }
+
+  // 2. ERREUR #1 : PLANS STATIQUES (4.0 -> 8.0s · Bento-Grid + Spring Stagger)
+  else if (t < 8.0) {
+    const lt = t - 4.0;
+    drawSwissGrid(SILVER);
+    const c1 = spring(lt, 220, 24);
+    const c2 = spring(lt - 0.08, 340, 24);
+    const c3 = spring(lt - 0.16, 340, 24);
+
+    // 2x2 Dark Hero Card
+    ctx.save();
+    ctx.translate(580, 540); ctx.scale(c1, c1);
+    ctx.fillStyle = INK;
+    ctx.beginPath(); ctx.roundRect(-420, -340, 840, 680, 38); ctx.fill();
+    ctx.fillStyle = RED; ctx.font = '800 32px Consolas, monospace';
+    ctx.fillText('ERREUR #01', -350, -240);
+    ctx.fillStyle = WHITE; ctx.font = '900 76px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('PLANS STATIQUES', -350, -110);
+    ctx.fillStyle = '#9CA3AF'; ctx.font = '600 40px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('Aucune image fixe > 2.5 s', -350, -20);
+    drawStamp('TROP LENT', 120, 150, invLerp(0.45, 0.95, lt), -0.15);
+    ctx.restore();
+
+    // Right 1x1 Top Card
+    ctx.save();
+    ctx.translate(1420, 360); ctx.scale(c2, c2);
+    ctx.fillStyle = WHITE;
+    ctx.beginPath(); ctx.roundRect(-340, -160, 680, 320, 34); ctx.fill();
+    const drop = Math.floor(easeOutExpo(invLerp(0.2, 1.4, lt)) * 62);
+    ctx.fillStyle = RED; ctx.font = '900 96px "Segoe UI", Arial, sans-serif';
+    ctx.fillText(`-${drop}%`, -280, -10);
+    ctx.fillStyle = INK; ctx.font = '700 34px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('RÉTENTION AU HOOK', -280, 75);
+    ctx.restore();
+
+    // Right 1x1 Bottom Card
+    ctx.save();
+    ctx.translate(1420, 720); ctx.scale(c3, c3);
+    ctx.fillStyle = INK;
+    ctx.beginPath(); ctx.roundRect(-340, -160, 680, 320, 34); ctx.fill();
+    ctx.fillStyle = LIME; ctx.font = '900 92px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('1.5 s', -280, -10);
+    ctx.fillStyle = WHITE; ctx.font = '700 34px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('RYTHME CIBLE PAR PLAN', -280, 75);
+    ctx.restore();
+    drawCornerHUD(2, 6);
+  }
+
+  // 3. ERREUR #2 : TROP DE TEXTE (8.0 -> 12.0s · 12fps Stop-Motion Collage)
+  else if (t < 12.0) {
+    const lt = t - 8.0;
+    drawSwissGrid(CREAM);
+    drawAvatar(avThink, 460, 620 + Math.sin(st * 4) * 8, 860, spring(lt, 300, 22));
+
+    // Notebook card with hard paper shadow
+    ctx.save();
+    ctx.translate(1280, 540);
+    ctx.rotate(-0.02 + Math.sin(st * 2) * 0.01);
+    ctx.shadowColor = 'rgba(0,0,0,0.28)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 14;
+    ctx.fillStyle = WHITE;
+    ctx.fillRect(-440, -340, 880, 680);
+    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+    ctx.fillStyle = RED; ctx.font = '800 32px Consolas, monospace';
+    ctx.fillText('ERREUR #02', -370, -240);
+    ctx.fillStyle = INK; ctx.font = '900 68px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('TROP DE TEXTE', -370, -150);
+
+    // Crossed-out paragraph vs 1 keyword
+    ctx.fillStyle = 'rgba(17,18,21,0.35)';
+    for (let i = 0; i < 4; i++) ctx.fillRect(-370, -60 + i * 44, 680, 18);
+    const strike = easeOutExpo(invLerp(0.3, 0.85, lt));
+    ctx.strokeStyle = RED; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(-380, -50); ctx.lineTo(-380 + 700 * strike, 100); ctx.stroke();
+
+    ctx.fillStyle = INK; ctx.font = 'italic 700 62px Georgia, serif';
+    ctx.fillText('1 mot-clé = 1 plan.', -370, 225);
+    ctx.restore();
+    drawCornerHUD(3, 6);
+  }
+
+  // 4. ERREUR #3 : ZÉRO COHÉRENCE (12.0 -> 16.0s · Prompt-to-UI Morph)
+  else if (t < 16.0) {
+    const lt = t - 12.0;
+    ctx.fillStyle = '#0D1017'; ctx.fillRect(0, 0, W, H);
+    drawAvatar(avPoint, 1420, 620, 860, spring(lt, 300, 22), true);
+
+    const morph = easeInOutCubic(invLerp(1.0, 2.2, lt));
+    const r = Math.round(lerp(217, 214, morph));
+    const g = Math.round(lerp(119, 0, morph));
+    const b = Math.round(lerp(6, 13, morph));
+
+    ctx.save();
+    ctx.translate(640, 540);
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.beginPath(); ctx.roundRect(-460, -300, 920, 600, 36); ctx.fill();
+    ctx.fillStyle = WHITE; ctx.font = '800 32px Consolas, monospace';
+    ctx.fillText('ERREUR #03', -390, -190);
+    ctx.font = '900 72px "Segoe UI", Arial, sans-serif';
+    ctx.fillText(morph < 0.5 ? 'STYLE ALÉATOIRE' : 'IDENTITÉ VERROUILLÉE', -390, -70);
+    ctx.font = '600 40px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('Palette · Typo · Rythme unifiés', -390, 40);
+    ctx.restore();
+    drawCornerHUD(4, 6, true);
+  }
+
+  // 5. LA SOLUTION (16.0 -> 20.0s · Crimson Editorial Spotlight)
+  else if (t < 20.0) {
+    const lt = t - 16.0;
+    const grd = ctx.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, 1080);
+    grd.addColorStop(0, CRIMSON_CENTER); grd.addColorStop(1, CRIMSON_EDGE);
+    ctx.fillStyle = grd; ctx.fillRect(0, 0, W, H);
+
+    drawAvatar(avArms, 1360, 600, 880, spring(lt, 300, 22));
+    ctx.save();
+    ctx.translate(200, 420);
+    ctx.fillStyle = CREAM; ctx.font = '900 84px Georgia, serif';
+    ctx.fillText('PRENDS LE CONTRÔLE', 0, 0);
+    ctx.fillStyle = WHITE; ctx.font = 'italic 700 72px Georgia, serif';
+    ctx.fillText('avec un vrai style.', 0, 120);
+    ctx.restore();
+    drawCornerHUD(5, 6, true);
+  }
+
+  // 6. OUTRO / SEAMLESS LOOP (20.0 -> 24.0s)
+  else {
+    const lt = t - 20.0;
+    drawSwissGrid(CREAM);
+    const s6 = spring(lt, 300, 22);
+    ctx.fillStyle = RED;
+    ctx.beginPath(); ctx.arc(1400, 560, 340 * s6, 0, Math.PI * 2); ctx.fill();
+    drawAvatar(avArms, 1400, 620, 860, s6);
+
+    ctx.save();
+    ctx.translate(180, 420);
+    ctx.fillStyle = INK; ctx.font = '900 104px "Segoe UI", Arial Black, sans-serif';
+    ctx.fillText('EXPLORE L’IA', 0, 0);
+    ctx.fillStyle = RED; ctx.font = 'italic 700 88px Georgia, serif';
+    ctx.fillText('avec Omar.', 0, 125);
+    ctx.restore();
+    drawCornerHUD(6, 6);
+  }
+
+  // Subtle film grain
+  ctx.save();
+  ctx.translate((Math.floor(t * 24) * 37) % 256, (Math.floor(t * 24) * 53) % 256);
+  ctx.fillStyle = grainPattern;
+  ctx.fillRect(-256, -256, W + 512, H + 512);
+  ctx.restore();
+};
+
+window.drawFrame = window.seek;
+</script>
+</body>
+</html>

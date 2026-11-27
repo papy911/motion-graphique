@@ -1,0 +1,13 @@
+{
+  "project": "2026-11-23_3_erreurs_ia_16x9",
+  "type": "motion",
+  "format": "16:9",
+  "width": 1920,
+  "height": 1080,
+  "fps": 60,
+  "durationTargetSec": 24,
+  "audio": false,
+  "topic": "3 erreurs qui ralentissent tes vidéos IA",
+  "techniques": ["posterizeTime(12fps)", "spring(300,22)", "bentoStagger", "swissGrid", "seamlessLoop"],
+  "status": "building"
+}

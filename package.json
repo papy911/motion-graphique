@@ -1,0 +1,23 @@
+{
+  "name": "motion-graphique",
+  "version": "2.0.0",
+  "description": "Moteur de motion design éditorial mixed-media (Playwright + Canvas/Three.js + FFmpeg)",
+  "type": "module",
+  "main": "src/render.js",
+  "scripts": {
+    "new": "node scripts/new-project.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "preview": "node scripts/preview.mjs",
+    "render": "node src/render.js",
+    "qa": "node src/pipeline/qa.mjs",
+    "clean": "node scripts/clean.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "license": "ISC",
+  "devDependencies": {
+    "playwright": "^1.65.1"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  }
+}

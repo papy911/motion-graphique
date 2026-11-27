@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+  <meta charset="UTF-8">
+  <title>D.G.P.S.N. — Pub SaaS Dynamique (60 fps)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b2c1e;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="c"></canvas>
+  <script type="module">
+    import { clamp, easeOutExpo, easeInOutCubic, easeOutBack, spring } from '../../src/engine/easings.js';
+    const clamp01 = (v) => clamp(v, 0, 1);
+
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    let W = 1920, H = 1080;
+
+    function resize() {
+      W = window.innerWidth || 1920;
+      H = window.innerHeight || 1080;
+      canvas.width = W;
+      canvas.height = H;
+    }
+    resize();
+
+    const PAL = {
+      forest: '#123b2a',
+      forestDark: '#0b2c1e',
+      emerald: '#087a3a',
+      emeraldBright: '#00a850',
+      mint: '#eaf5ed',
+      gold: '#fdef42',
+      red: '#e31b23',
+      canvas: '#f4f8f6',
+      white: '#ffffff',
+      ink: '#0c2319',
+      muted: '#4d665b'
+    };
+
+    const screenPaths = [
+      'screens/01_connexion_dgpsn.jpg',
+      'screens/02_tableau_de_bord.jpg',
+      'screens/03_registres_courrier.jpg',
+      'screens/04_fiche_courrier_et_decharge_qr.jpg',
+      'screens/05_scanner_et_roles.jpg'
+    ];
+    const imgs = screenPaths.map(src => { const im = new Image(); im.src = src; return im; });
+
+    // Pre-cache dot grid + subtle diagonal stripes for light SaaS canvas
+    const bgLayer = document.createElement('canvas');
+    bgLayer.width = W; bgLayer.height = H;
+    const bctx = bgLayer.getContext('2d');
+    bctx.fillStyle = PAL.canvas;
+    bctx.fillRect(0, 0, W, H);
+    bctx.fillStyle = 'rgba(18, 59, 42, 0.06)';
+    for (let x = 40; x < W; x += 40) {
+      for (let y = 40; y < H; y += 40) bctx.fillRect(x - 1, y - 1, 2, 2);
+    }
+
+    // Floating geometric particles for SaaS energy
+    const particles = Array.from({ length: 18 }, (_, i) => ({
+      x: ((i * 197) % 1800) + 60,
+      y: ((i * 131) % 980) + 50,
+      r: 6 + (i % 4) * 4,
+      speed: 0.4 + (i % 5) * 0.18,
+      phase: i * 1.1,
+      kind: i % 3 // 0 circle, 1 ring, 2 plus
+    }));
+
+    function rr(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+    }
+
+    function drawBg(t, darkMode = false) {
+      if (darkMode) {
+        const g = ctx.createLinearGradient(0, 0, W, H);
+        g.addColorStop(0, PAL.forest);
+        g.addColorStop(1, PAL.forestDark);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+      } else {
+        ctx.drawImage(bgLayer, 0, 0);
+        const gx = W * (0.5 + 0.18 * Math.sin(t * 0.6));
+        const gy = H * (0.45 + 0.12 * Math.cos(t * 0.5));
+        const rad = ctx.createRadialGradient(gx, gy, 30, gx, gy, W * 0.6);
+        rad.addColorStop(0, 'rgba(0, 168, 80, 0.10)');
+        rad.addColorStop(0.55, 'rgba(253, 239, 66, 0.035)');
+        rad.addColorStop(1, 'rgba(244, 248, 246, 0)');
+        ctx.fillStyle = rad;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      // Parallax particles
+      particles.forEach(p => {
+        const py = (p.y - t * 28 * p.speed + 1200) % 1140 - 30;
+        const px = p.x + Math.sin(t * p.speed + p.phase) * 18;
+        ctx.save();
+        ctx.globalAlpha = darkMode ? 0.14 : 0.16;
+        ctx.strokeStyle = p.kind === 1 ? PAL.gold : PAL.emeraldBright;
+        ctx.fillStyle = p.kind === 0 ? PAL.emeraldBright : PAL.gold;
+        ctx.lineWidth = 2.5;
+        if (p.kind === 0) {
+          ctx.beginPath(); ctx.arc(px, py, p.r * 0.6, 0, Math.PI * 2); ctx.fill();
+        } else if (p.kind === 1) {
+          ctx.beginPath(); ctx.arc(px, py, p.r, 0, Math.PI * 2); ctx.stroke();
+        } else {
+          ctx.translate(px, py); ctx.rotate(t * 0.7 + p.phase);
+          ctx.fillRect(-p.r, -1.5, p.r * 2, 3);
+          ctx.fillRect(-1.5, -p.r, 3, p.r * 2);
+        }
+        ctx.restore();
+      });
+    }
+
+    function drawEmblem(cx, cy, size, stroke = '#ffffff', accent = PAL.gold) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = Math.max(2.5, size * 0.065);
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      const r = size * 0.5;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 2;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.52); ctx.lineTo(r * 0.45, -r * 0.22);
+      ctx.lineTo(0, r * 0.08); ctx.lineTo(-r * 0.45, -r * 0.22);
+      ctx.closePath(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, r * 0.08); ctx.lineTo(0, r * 0.55);
+      ctx.moveTo(-r * 0.45, -r * 0.22); ctx.lineTo(-r * 0.45, r * 0.28);
+      ctx.lineTo(0, r * 0.55); ctx.lineTo(r * 0.45, r * 0.28); ctx.lineTo(r * 0.45, -r * 0.22);
+      ctx.stroke();
+      ctx.fillStyle = accent;
+      ctx.beginPath(); ctx.arc(0, -r * 0.22, size * 0.06, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    function drawScreenCard(img, cx, cy, w, h, rotDeg = 0, skewX = 0, radius = 22) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((rotDeg * Math.PI) / 180);
+      if (skewX) ctx.transform(1, 0, skewX, 1, 0, 0);
+
+      // Multi-layered crisp SaaS shadow
+      ctx.shadowColor = 'rgba(11, 44, 30, 0.26)';
+      ctx.shadowBlur = 60;
+      ctx.shadowOffsetY = 28;
+      ctx.fillStyle = '#ffffff';
+      rr(-w / 2, -h / 2, w, h, radius);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+
+      ctx.save();
+      rr(-w / 2, -h / 2, w, h, radius);
+      ctx.clip();
+      if (img && img.complete && img.naturalWidth > 0) {
+        ctx.drawImage(img, -w / 2, -h / 2, w, h);
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = 'rgba(18, 59, 42, 0.15)';
+      ctx.lineWidth = 2.5;
+      rr(-w / 2, -h / 2, w, h, radius);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawCallout(x, y, tag, headline, p, dark = true) {
+      if (p <= 0.02) return;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(p, p);
+      ctx.globalAlpha = clamp01(p * 1.2);
+      const w = 310, h = 84;
+      ctx.shadowColor = 'rgba(11, 44, 30, 0.28)';
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 12;
+      ctx.fillStyle = dark ? PAL.forestDark : '#ffffff';
+      rr(-w / 2, -h / 2, w, h, 18);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = dark ? PAL.gold : PAL.emeraldBright;
+      ctx.lineWidth = 2;
+      rr(-w / 2, -h / 2, w, h, 18);
+      ctx.stroke();
+
+      ctx.fillStyle = dark ? PAL.gold : PAL.emeraldBright;
+      ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText(tag.toUpperCase(), -w / 2 + 20, -h / 2 + 15);
+
+      ctx.fillStyle = dark ? '#ffffff' : PAL.ink;
+      ctx.font = '800 22px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(headline, -w / 2 + 20, -h / 2 + 39);
+      ctx.restore();
+    }
+
+    function drawCursor(cx, cy, clickP = 0) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (clickP > 0 && clickP < 1) {
+        ctx.save();
+        ctx.strokeStyle = PAL.emeraldBright;
+        ctx.lineWidth = 4;
+        ctx.globalAlpha = (1 - clickP) * 0.9;
+        ctx.beginPath(); ctx.arc(0, 0, 10 + clickP * 56, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      const sc = clickP > 0 && clickP < 0.35 ? 0.82 : 1;
+      ctx.scale(sc, sc);
+      ctx.shadowColor = 'rgba(0,0,0,0.32)';
+      ctx.shadowBlur = 12; ctx.shadowOffsetY = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(0, 30); ctx.lineTo(9, 22);
+      ctx.lineTo(16, 36); ctx.lineTo(22, 33); ctx.lineTo(15, 20); ctx.lineTo(25, 18);
+      ctx.closePath();
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.lineWidth = 2.4; ctx.strokeStyle = PAL.forestDark; ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawTopHUD(num, title, t, alpha = 1) {
+      if (alpha <= 0.02) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      // Left pill
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.shadowColor = 'rgba(11,44,30,0.12)'; ctx.shadowBlur = 18;
+      rr(54, 42, 420, 48, 24); ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = 'rgba(8,122,58,0.25)'; ctx.lineWidth = 1.5;
+      rr(54, 42, 420, 48, 24); ctx.stroke();
+
+      ctx.fillStyle = PAL.emeraldBright;
+      ctx.beginPath(); ctx.arc(80, 66, 6, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = PAL.forestDark;
+      ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(`${num}  ·  ${title}`, 98, 67);
+
+      // Right live badge
+      ctx.fillStyle = PAL.forestDark;
+      rr(W - 234, 42, 180, 48, 24); ctx.fill();
+      ctx.fillStyle = PAL.gold;
+      ctx.font = '800 15px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('D.G.P.S.N.  LIVE', W - 144, 67);
+      ctx.restore();
+    }
+
+    function drawProgress(t) {
+      const p = clamp01(t / 60);
+      ctx.fillStyle = 'rgba(18,59,42,0.1)';
+      ctx.fillRect(0, H - 6, W, 6);
+      const g = ctx.createLinearGradient(0, 0, W * p, 0);
+      g.addColorStop(0, PAL.emerald); g.addColorStop(0.85, PAL.emeraldBright); g.addColorStop(1, PAL.gold);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, H - 6, W * p, 6);
+    }
+
+    // ==================== SCENE 1: KINETIC HOOK + LOGIN WARP (0 -> 8s) ====================
+    function scene1(t) {
+      // 0 -> 1.8s: High-energy Kinetic Hook
+      if (t < 2.2) {
+        drawBg(t, true);
+        const p1 = spring(clamp01((t + 0.1) / 0.55), 360, 18);
+        const p2 = spring(clamp01((t - 0.35) / 0.55), 360, 18);
+        const p3 = spring(clamp01((t - 0.7) / 0.55), 360, 18);
+
+        ctx.save();
+        drawEmblem(W / 2, H * 0.25, 112 * p1, '#ffffff', PAL.gold);
+
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 84px "Segoe UI", system-ui, sans-serif';
+        ctx.save(); ctx.translate(W / 2, H * 0.46); ctx.scale(p2, p2);
+        ctx.fillText('UNE GESTION SIMPLE.', 0, 0); ctx.restore();
+
+        ctx.fillStyle = PAL.gold;
+        ctx.font = '900 84px "Segoe UI", system-ui, sans-serif';
+        ctx.save(); ctx.translate(W / 2, H * 0.58); ctx.scale(p3, p3);
+        ctx.fillText('UN IMPACT DURABLE.', 0, 0); ctx.restore();
+
+        // Kinetic pill tags
+        const pills = ['COURRIER', 'BOURSES FAMILIALES', 'TRAÇABILITÉ 100%'];
+        pills.forEach((lbl, i) => {
+          const pp = spring(clamp01((t - 0.9 - i * 0.12) / 0.45), 340, 20);
+          ctx.save();
+          ctx.translate(W / 2 + (i - 1) * 300, H * 0.74);
+          ctx.scale(pp, pp);
+          ctx.fillStyle = 'rgba(255,255,255,0.12)';
+          ctx.strokeStyle = 'rgba(253,239,66,0.5)'; ctx.lineWidth = 2;
+          rr(-130, -24, 260, 48, 24); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '700 16px "Segoe UI", system-ui, sans-serif';
+          ctx.fillText(lbl, 0, 1);
+          ctx.restore();
+        });
+        ctx.restore();
+      }
+
+      // Diagonal slash transition at 1.6 -> 2.3s into Login Screen
+      if (t >= 1.6) {
+        const wipe = easeInOutCubic(clamp01((t - 1.6) / 0.65));
+        ctx.save();
+        if (t < 2.25) {
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(W * wipe * 1.25, 0);
+          ctx.lineTo(W * wipe * 1.25 - 240, H);
+          ctx.lineTo(0, H);
+          ctx.closePath();
+          ctx.clip();
+        }
+        drawBg(t, false);
+
+        // Dynamic 2.5D camera push-in + click warp at end (7.3 -> 8.0)
+        const inP = spring(clamp01((t - 1.7) / 0.8), 280, 20);
+        const clickZoom = easeInOutCubic(clamp01((t - 6.6) / 1.4));
+        const scale = 0.88 + 0.12 * inP + 0.55 * clickZoom;
+        const rot = (1 - inP) * -4 + clickZoom * 2.5;
+        const cx = W * 0.5 - clickZoom * 260;
+        const cy = H * 0.52 - clickZoom * 120;
+
+        drawScreenCard(imgs[0], cx, cy, 1460 * scale, 1460 * (9 / 16) * scale, rot);
+
+        // Floating SaaS callouts
+        drawCallout(265, 290, 'SÉCURITÉ', 'Accès Chiffré', spring(clamp01((t - 2.6) / 0.6), 340, 18), true);
+        drawCallout(1655, 760, 'PLATEFORME', 'Portail Unifié', spring(clamp01((t - 3.3) / 0.6), 340, 18), false);
+
+        // Fast cursor moving & clicking "Se connecter" at t = 6.1s
+        if (t > 3.6) {
+          const mv = easeOutExpo(clamp01((t - 3.8) / 1.4));
+          const btnX = cx + (1460 * scale) * 0.195;
+          const btnY = cy + (1460 * (9 / 16) * scale) * 0.148;
+          const curX = W * 0.85 + (btnX - W * 0.85) * mv;
+          const curY = H * 0.88 + (btnY - H * 0.88) * mv;
+          const clickP = t > 5.75 ? clamp01((t - 5.75) / 0.65) : 0;
+          drawCursor(curX, curY, clickP);
+        }
+
+        drawTopHUD('01', 'CONNEXION INSTANTANÉE', t, clamp01((t - 2.1) / 0.4) * (1 - clickZoom));
+        ctx.restore();
+      }
+    }
+
+    // ==================== SCENE 2: DASHBOARD LIVE PUNCH (8 -> 18s) ====================
+    function scene2(t) {
+      const local = t - 8;
+      drawBg(t, false);
+
+      // Enter with whip-zoom from 0.7 -> 1.0 + continuous 2.5D drift
+      const enter = spring(clamp01((local + 0.1) / 0.7), 300, 20);
+      const whipOut = easeInOutCubic(clamp01((local - 9.4) / 0.6));
+
+      // Camera pans gently toward KPIs then toward chart
+      const panPhase = easeInOutCubic(clamp01((local - 3.5) / 4.5));
+      const scale = (0.9 + 0.12 * enter) * (1 + 0.14 * panPhase);
+      const cx = W * 0.5 + (1 - enter) * 180 - panPhase * 130 - whipOut * W * 1.1;
+      const cy = H * 0.53 - panPhase * 60;
+      const rot = (1 - enter) * 3 - whipOut * 5;
+
+      drawScreenCard(imgs[1], cx, cy, 1520 * scale, 1520 * (9 / 16) * scale, rot);
+
+      // 4 Staggered floating KPI callout pills cleanly below the dashboard card
+      const kpis = [
+        { tag: 'ARRIVÉE', val: 1284, x: 380, y: 985 },
+        { tag: 'IMPUTATION', val: 342, x: 750, y: 985 },
+        { tag: 'DÉPART', val: 956, x: 1120, y: 985 },
+        { tag: 'BÉNÉFICIAIRES', val: 48720, x: 1490, y: 985 }
+      ];
+      kpis.forEach((k, i) => {
+        const p = spring(clamp01((local - 0.5 - i * 0.14) / 0.65), 340, 18);
+        const count = Math.round(k.val * easeOutExpo(clamp01((local - 0.6 - i * 0.14) / 1.5)));
+        const str = count.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+        drawCallout(k.x - whipOut * W, k.y, k.tag, `↑ ${str}`, p * (1 - whipOut), i % 2 === 0);
+      });
+
+      // Whip-pan speed lines on exit
+      if (whipOut > 0.05) {
+        ctx.save();
+        ctx.strokeStyle = PAL.emeraldBright;
+        ctx.globalAlpha = Math.sin(whipOut * Math.PI) * 0.45;
+        ctx.lineWidth = 4;
+        for (let i = 0; i < 8; i++) {
+          const y = 120 + i * 120;
+          ctx.beginPath(); ctx.moveTo(W * (1 - whipOut) - 300, y); ctx.lineTo(W * (1 - whipOut) + 300, y); ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      drawTopHUD('02', 'TABLEAU DE BORD LIVE', t, 1 - whipOut);
+    }
+
+    // ==================== SCENE 3: REGISTRES & EXPORTS (18 -> 30s) ====================
+    function scene3(t) {
+      const local = t - 18;
+      drawBg(t, false);
+
+      const enter = easeOutExpo(clamp01((local + 0.05) / 0.55));
+      const exit = easeInOutCubic(clamp01((local - 11.35) / 0.65));
+
+      const zoomP = easeInOutCubic(clamp01((local - 1.5) / 5.5));
+      const scale = 0.96 + 0.15 * zoomP;
+      const cx = W * 0.5 + (1 - enter) * W * 0.9 + 90 * zoomP - exit * 120;
+      const cy = H * 0.53 + 65 * zoomP + exit * H * 0.95;
+      const rot = (1 - enter) * 4 - exit * 4;
+
+      drawScreenCard(imgs[2], cx, cy, 1520 * scale, 1520 * (9 / 16) * scale, rot);
+
+      // Fast animated selector cycling through all 5 registers
+      const regs = ['Registre d\'Arrivée', 'Registre de Liaison', 'Registre d\'Imputation', 'Registre de Départ', 'Archives Inviolables'];
+      const idx = Math.min(4, Math.floor(Math.max(0, local - 0.8) / 1.45));
+      if (local > 0.7 && local < 8.6) {
+        const cardW = 1520 * scale, cardH = cardW * (9 / 16);
+        const lx = cx - cardW * 0.223;
+        const ly = cy - cardH * (0.305 - idx * 0.0395);
+        ctx.save();
+        ctx.strokeStyle = PAL.emeraldBright;
+        ctx.fillStyle = 'rgba(0, 168, 80, 0.16)';
+        ctx.lineWidth = 3.5;
+        rr(lx, ly, cardW * 0.155, cardH * 0.037, 8);
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+
+        drawCallout(1560, 260, `REGISTRE 0${idx + 1}/05`, regs[idx], spring(clamp01((local - 0.8) / 0.5), 340, 18), true);
+      }
+
+      // Export Excel & PDF pop + cursor click
+      if (local > 7.5) {
+        const pExp = spring(clamp01((local - 7.6) / 0.6), 360, 18);
+        drawCallout(1560, 390, 'EXPORT 1-CLIC', 'Excel (.xlsx) & PDF', pExp * (1 - exit), false);
+        const mv = easeOutExpo(clamp01((local - 7.7) / 1.1));
+        const clickP = local > 9.0 ? clamp01((local - 9.0) / 0.65) : 0;
+        drawCursor(cx + 420 + 180 * mv, cy - 170 - 40 * mv, clickP);
+      }
+
+      drawTopHUD('03', '4 REGISTRES & ARCHIVES', t, enter * (1 - exit));
+    }
+
+    // ==================== SCENE 4: DOCUMENTS 2.5D & QR FLASH (30 -> 42s) ====================
+    function scene4(t) {
+      const local = t - 30;
+      drawBg(t, false);
+
+      const enter = spring(clamp01((local + 0.08) / 0.75), 300, 19);
+      const exit = easeInOutCubic(clamp01((local - 11.4) / 0.6));
+
+      // Dramatic zoom into QR code on the right A4 document
+      const zoomQR = easeInOutCubic(clamp01((local - 2.4) / 4.2));
+      const scale = (0.86 + 0.14 * enter) * (1 + 0.34 * zoomQR);
+      const cx = W * 0.5 - 260 * zoomQR;
+      const cy = H * 0.52 - 175 * zoomQR + Math.sin(local * 2.2) * 7 + (1 - enter) * 280;
+      const rot = (1 - enter) * -6 + Math.sin(local * 1.4) * 0.8;
+
+      drawScreenCard(imgs[3], cx, cy, 1480 * scale, 1480 * (9 / 16) * scale, rot);
+
+      // Emerald laser scan + flash verification
+      if (local > 3.2) {
+        const cardW = 1480 * scale, cardH = cardW * (9 / 16);
+        const qrX = cx + cardW * 0.215;
+        const qrY = cy + cardH * 0.175;
+        const qrW = cardW * 0.095, qrH = cardH * 0.145;
+        const scanP = clamp01((local - 3.3) / 1.8);
+        if (scanP > 0 && scanP < 1) {
+          const by = qrY + qrH * (0.5 - 0.5 * Math.cos(scanP * Math.PI * 2));
+          ctx.save();
+          ctx.strokeStyle = '#00e676'; ctx.lineWidth = 5;
+          ctx.shadowColor = '#00e676'; ctx.shadowBlur = 20;
+          ctx.beginPath(); ctx.moveTo(qrX - 16, by); ctx.lineTo(qrX + qrW + 16, by); ctx.stroke();
+          ctx.restore();
+        }
+        if (local > 5.0) {
+          const vp = spring(clamp01((local - 5.0) / 0.55), 360, 17);
+          drawCallout(1660, 780, 'AUTHENTICITÉ HMAC', '✓ Signature Vérifiée', vp * (1 - exit), true);
+        }
+      }
+
+      // Emerald flash transition out
+      if (exit > 0.01) {
+        ctx.save();
+        ctx.fillStyle = PAL.forest;
+        ctx.globalAlpha = exit;
+        ctx.fillRect(0, 0, W * exit * 0.52, H);
+        ctx.fillRect(W - W * exit * 0.52, 0, W * exit * 0.52, H);
+        ctx.restore();
+      }
+
+      drawTopHUD('04', 'FICHE & DÉCHARGE QR CODE', t, clamp01(local / 0.4) * (1 - exit));
+    }
+
+    // ==================== SCENE 5: SCANNER 300 DPI & RBAC (42 -> 52s) ====================
+    function scene5(t) {
+      const local = t - 42;
+      drawBg(t, false);
+
+      // Split reveal opening from center
+      const open = easeOutExpo(clamp01((local + 0.1) / 0.65));
+      const closeCircle = easeInOutCubic(clamp01((local - 9.3) / 0.7));
+
+      ctx.save();
+      if (open < 0.99) {
+        ctx.beginPath();
+        ctx.rect(W * 0.5 * (1 - open), 0, W * open, H);
+        ctx.clip();
+      }
+
+      const zoom = 0.98 + 0.08 * easeInOutCubic(clamp01(local / 8.5));
+      const cx = W * 0.5;
+      const cy = H * 0.52;
+      drawScreenCard(imgs[4], cx, cy, 1540 * zoom, 1540 * (9 / 16) * zoom, Math.sin(local * 1.2) * 0.6);
+
+      // Left: Active 300 DPI scan beam
+      const cardW = 1540 * zoom, cardH = cardW * (9 / 16);
+      const docX = cx - cardW * 0.385, docY = cy - cardH * 0.155;
+      const docW = cardW * 0.165, docH = cardH * 0.43;
+      const beamY = docY + docH * (0.5 - 0.5 * Math.cos(local * 2.6));
+      ctx.save();
+      const sg = ctx.createLinearGradient(0, beamY - 24, 0, beamY + 24);
+      sg.addColorStop(0, 'rgba(0,230,118,0)');
+      sg.addColorStop(0.5, 'rgba(0,230,118,0.42)');
+      sg.addColorStop(1, 'rgba(0,230,118,0)');
+      ctx.fillStyle = sg; ctx.fillRect(docX, beamY - 24, docW, 48);
+      ctx.strokeStyle = '#00e676'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.moveTo(docX, beamY); ctx.lineTo(docX + docW, beamY); ctx.stroke();
+      ctx.restore();
+
+      drawCallout(260, 240, 'NUMÉRISATION', 'Scanner 300 DPI', spring(clamp01((local - 0.7) / 0.55), 340, 18), true);
+      drawCallout(1660, 240, 'CONTRÔLE RBAC', '6 Rôles & Droits', spring(clamp01((local - 2.0) / 0.55), 340, 18), false);
+
+      drawTopHUD('05', 'SCANNER & MATRICE RBAC', t, 1 - closeCircle);
+      ctx.restore();
+
+      // Radial aperture wipe into Scene 6
+      if (closeCircle > 0.01) {
+        ctx.save();
+        ctx.fillStyle = PAL.forestDark;
+        ctx.beginPath();
+        ctx.arc(W / 2, H / 2, Math.hypot(W, H) * 0.55 * closeCircle, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // ==================== SCENE 6: SAAS OUTRO (52 -> 60s) ====================
+    function scene6(t) {
+      const local = t - 52;
+      drawBg(t, true);
+
+      const p1 = spring(clamp01((local + 0.1) / 0.7), 320, 18);
+      const p2 = easeOutExpo(clamp01((local - 0.4) / 0.7));
+      const p3 = easeOutExpo(clamp01((local - 0.9) / 0.7));
+
+      // National tricolore animated bar
+      const bw = W * easeOutExpo(clamp01((local - 0.2) / 0.9));
+      ctx.fillStyle = PAL.emeraldBright; ctx.fillRect(0, 0, bw / 3, 9);
+      ctx.fillStyle = PAL.gold; ctx.fillRect(bw / 3, 0, bw / 3, 9);
+      ctx.fillStyle = PAL.red; ctx.fillRect((bw / 3) * 2, 0, bw / 3, 9);
+
+      drawEmblem(W / 2, H * 0.31, 134 * p1, '#ffffff', PAL.gold);
+
+      ctx.save();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.globalAlpha = p2;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 84px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('D.G.P.S.N.', W / 2, H * 0.465);
+
+      ctx.globalAlpha = p3;
+      ctx.fillStyle = PAL.gold;
+      ctx.font = '800 32px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('Traçabilité totale  ·  Zéro papier perdu  ·  Impact social maîtrisé.', W / 2, H * 0.56);
+
+      ctx.fillStyle = 'rgba(234, 245, 237, 0.88)';
+      ctx.font = '600 22px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('Gestion du Courrier & Bourses Familiales', W / 2, H * 0.625);
+
+      // Kinetic closing CTA pill
+      const ctaP = spring(clamp01((local - 1.6) / 0.65), 340, 18);
+      ctx.translate(W / 2, H * 0.76);
+      ctx.scale(ctaP, ctaP);
+      ctx.fillStyle = PAL.emeraldBright;
+      rr(-230, -30, 460, 60, 30); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('PLATEFORME OPÉRATIONNELLE  →', 0, 1);
+      ctx.restore();
+    }
+
+    await Promise.all(imgs.map(im => im.decode().catch(() => { })));
+
+    window.seek = (t) => {
+      if (t < 8.0) scene1(t);
+      else if (t < 18.0) scene2(t);
+      else if (t < 30.0) scene3(t);
+      else if (t < 42.0) scene4(t);
+      else if (t < 52.0) scene5(t);
+      else scene6(t);
+      if (t >= 2.1 && t < 52.0) drawProgress(t);
+    };
+    window.renderFrame = window.seek;
+    window.seek(0);
+  </script>
+</body>
+
+</html>

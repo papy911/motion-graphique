@@ -1,0 +1,20 @@
+{
+  "slug": "dgpsn_plateforme",
+  "version": "v2",
+  "title": "Plateforme D.G.P.S.N. — Pub SaaS Dynamique",
+  "createdAt": "2026-11-24",
+  "format": "16:9",
+  "width": 1920,
+  "height": 1080,
+  "fps": 60,
+  "durationSec": 60,
+  "audio": "silent",
+  "style": "saas-commercial-kinetic-2.5d",
+  "screens": [
+    "screens/01_connexion_dgpsn.jpg",
+    "screens/02_tableau_de_bord.jpg",
+    "screens/03_registres_courrier.jpg",
+    "screens/04_fiche_courrier_et_decharge_qr.jpg",
+    "screens/05_scanner_et_roles.jpg"
+  ]
+}

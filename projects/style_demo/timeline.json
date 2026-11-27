@@ -1,0 +1,95 @@
+{
+  "name": "style_demo",
+  "assets": {
+    "phone": "assets/images/generated/hook_phone.jpg",
+    "brain": "assets/images/generated/brain_neural.jpg",
+    "mirror": "assets/images/generated/mirror_echo.jpg",
+    "lock": "assets/images/generated/privacy_lock.jpg",
+    "avatarPoint": { "src": "assets/images/cutouts/avatar_point.jpg", "cutout": true },
+    "avatarArms": { "src": "assets/images/cutouts/avatar_arms.jpg", "cutout": true }
+  },
+  "scenes": [
+    {
+      "id": "s1_polaroid",
+      "duration": 2.0,
+      "bg": "darkGrid",
+      "layout": "polaroidLine",
+      "asset": "brain",
+      "number": "3",
+      "sub": "Then one more",
+      "headline": "UN SEUL MESSAGE",
+      "headlineY": 1410,
+      "headlineSize": 72,
+      "caption": "Chaque plan change toutes les 1 à 3 secondes",
+      "sfx": "whoosh"
+    },
+    {
+      "id": "s2_goldframe",
+      "duration": 2.0,
+      "bg": "crimsonWallpaper",
+      "layout": "goldFrame",
+      "asset": "mirror",
+      "stamp": "REJECTED",
+      "caption": "Cadre doré, lumière chaude et tampon rouge",
+      "sfx": "stamp"
+    },
+    {
+      "id": "s3_bluedesk",
+      "duration": 2.0,
+      "bg": "blueFelt",
+      "layout": "blueDesk",
+      "formTitle": "DOSSIER // ANALYSE",
+      "number": "1.5",
+      "headline": "MILLION",
+      "headlineY": 1240,
+      "headlineSize": 108,
+      "headlineColor": "#FFFFFF",
+      "hatched": true,
+      "caption": "Feutre bleu, fiche imprimée et contour hachuré",
+      "sfx": "pencil"
+    },
+    {
+      "id": "s4_collage",
+      "duration": 2.0,
+      "bg": "paperCream",
+      "layout": "collageNotebook",
+      "asset": "phone",
+      "cutout": "avatarPoint",
+      "bullets": ["ARCHIVES", "TEXTE", "CARTES"],
+      "headline": "MIXED MEDIA",
+      "headlineY": 1520,
+      "headlineSize": 84,
+      "headlineColor": "#111215",
+      "caption": "Papier froissé, scotch et bloc-notes animé",
+      "sfx": "paper"
+    },
+    {
+      "id": "s5_peephole",
+      "duration": 2.0,
+      "bg": "darkGrid",
+      "layout": "peephole",
+      "asset": "lock",
+      "glitch": true,
+      "headline": "CONTRÔLE",
+      "headlineY": 1410,
+      "headlineSize": 88,
+      "caption": "Plan POV circulaire et grain film",
+      "sfx": "flash"
+    },
+    {
+      "id": "s6_end",
+      "duration": 2.0,
+      "bg": "paperCream",
+      "layout": "collageNotebook",
+      "asset": "lock",
+      "cutout": "avatarArms",
+      "bullets": ["60 / 120 FPS", "FULL HD+", "VRAIS SFX"],
+      "headline": "STYLE VALIDÉ ?",
+      "headlineY": 1520,
+      "headlineSize": 84,
+      "headlineColor": "#111215",
+      "caption": "Prêt pour votre validation",
+      "sfx": "impact"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "analyzedAt": "2026-11-23T19:29:30Z",
+  "images": [
+    "references/ref_01.jpg", "references/ref_02.jpg", "references/ref_03.jpg",
+    "references/ref_04.jpg", "references/ref_05.jpg", "references/ref_06.jpg", "references/ref_07.jpg"
+  ],
+  "videos": [
+    {
+      "file": "references/ref_vid_01.mp4",
+      "resolution": "576x1024",
+      "fps": 30,
+      "duration": 19.3,
+      "style": "Presenter cutout + 3D floating card/map + centered white captions"
+    },
+    {
+      "file": "references/ref_vid_02.mp4",
+      "resolution": "384x848",
+      "fps": 120,
+      "duration": 16.18,
+      "style": "Editorial Mixed-Media 120fps: cream paper, bold red circle/square, B&W cutouts, mixed-weight tight sans-serif, giant ghost background type, cuts every 0.8-1.5s"
+    },
+    {
+      "file": "references/ref_vid_03.mp4",
+      "resolution": "576x1024",
+      "fps": 30,
+      "duration": 20.83,
+      "style": "Apple-style Bento-Grid UI: light silver backdrop, crisp black/white rounded widgets, live counters/clocks/maps, snappy camera pan & zoom"
+    },
+    {
+      "file": "references/ref_vid_04.mp4",
+      "resolution": "1008x576",
+      "fps": 30,
+      "duration": 33.6,
+      "style": "Clean Cream Editorial: off-white paper, tiny corner HUD markers, italic serif + bold sans, 3D tilted cards, rolling counters, motion-blur transitions"
+    },
+    {
+      "file": "references/ref_vid_05.mp4",
+      "resolution": "1024x576",
+      "fps": 30,
+      "duration": 17.0,
+      "style": "Prompt-to-UI Glassmorphism: pill buttons with cursor click, prompt box, 3D-tilted glowing UI window morphing colors"
+    }
+  ]
+}

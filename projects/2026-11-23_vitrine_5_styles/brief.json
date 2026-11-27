@@ -1,0 +1,24 @@
+{
+  "project": "2026-11-23_vitrine_5_styles",
+  "type": "motion",
+  "format": "9:16",
+  "width": 1080,
+  "height": 1920,
+  "fps": 60,
+  "durationTargetSec": 20,
+  "audio": false,
+  "references": [
+    "references/ref_vid_01.mp4",
+    "references/ref_vid_02.mp4",
+    "references/ref_vid_03.mp4",
+    "references/ref_vid_04.mp4",
+    "references/ref_vid_05.mp4"
+  ],
+  "avatar": [
+    "assets/images/cutouts/avatar_point.jpg",
+    "assets/images/cutouts/avatar_arms.jpg",
+    "assets/images/cutouts/avatar_front.jpg",
+    "assets/images/cutouts/avatar_think.jpg"
+  ],
+  "status": "building"
+}

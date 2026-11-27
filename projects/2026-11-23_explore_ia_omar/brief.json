@@ -1,0 +1,32 @@
+{
+  "project": "2026-11-23_explore_ia_omar",
+  "type": "motion",
+  "format": "9:16",
+  "width": 1080,
+  "height": 1920,
+  "fps": 60,
+  "durationTargetSec": 62,
+  "palette": {
+    "bg": "#05060A",
+    "white": "#FFFFFF",
+    "electricBlue": "#2563EB",
+    "electricCyan": "#38BDF8"
+  },
+  "avatar": [
+    "assets/images/cutouts/avatar_point.jpg",
+    "assets/images/cutouts/avatar_arms.jpg",
+    "assets/images/cutouts/avatar_front.jpg",
+    "assets/images/cutouts/avatar_think.jpg"
+  ],
+  "scenes": [
+    "HOOK: TU PEUX CRÉER ÇA ? / SANS ÊTRE MOTION DESIGNER ?",
+    "DÉMONSTRATION: textes animés, objets 3D, explosions typographiques + avatar",
+    "AVATAR: environnement graphique virtuel, fenêtres, scripts, blocs de texte, objets 3D",
+    "EXPLORATION DE L'IA: PROMPT / IA / ANIMATION / CRÉATIVITÉ (scale, rotation, extrusion 3D)",
+    "MESSAGE: APPRENDRE / EXPÉRIMENTER / CRÉER",
+    "OUTRO: CE N'EST QUE LE DÉBUT / EXPLORE L'IA AVEC OMAR"
+  ],
+  "subtitles": true,
+  "language": "fr",
+  "status": "awaiting_user_confirmation"
+}

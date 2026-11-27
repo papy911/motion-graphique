@@ -1,0 +1,59 @@
+{
+  "name": "mixed-media-editorial",
+  "aspect": "9:16",
+  "width": 1080,
+  "height": 1920,
+  "safeZones": {
+    "top": 220,
+    "bottom": 420,
+    "right": 140,
+    "left": 60
+  },
+  "palette": {
+    "paperCream": "#EAE6DD",
+    "paperAged": "#D8D2C5",
+    "newsprint": "#DFDBD2",
+    "darkGrid": "#1C2128",
+    "blueFelt": "#1E4D7B",
+    "crimsonWallpaper": "#5E0E14",
+    "ink": "#111215",
+    "inkMuted": "#4B4E54",
+    "white": "#FFFFFF",
+    "accentRed": "#D6000D",
+    "accentYellow": "#F2C94C",
+    "accentGold": "#C59B27"
+  },
+  "fonts": {
+    "display": "\"Arial Black\", Impact, \"Segoe UI\", sans-serif",
+    "serif": "Georgia, \"Times New Roman\", serif",
+    "sans": "\"Segoe UI\", Inter, Arial, sans-serif",
+    "mono": "Consolas, \"Courier New\", monospace"
+  },
+  "timing": {
+    "minShotSec": 1.0,
+    "maxShotSec": 3.0,
+    "defaultTransitionSec": 0.22,
+    "microMotionScale": [1.0, 1.07]
+  },
+  "easings": {
+    "entrance": "easeOutExpo",
+    "pop": "easeOutBack",
+    "exit": "easeInCubic",
+    "camera": "easeInOutCubic"
+  },
+  "textures": {
+    "grainOpacity": 0.08,
+    "vignetteStrength": 0.35,
+    "halftoneDotSize": 4
+  },
+  "remix": {
+    "retakeKeyword": "coupe",
+    "breathingMs": [100, 200],
+    "jumpCutZoomAlt": [1.0, 1.12],
+    "intensityPresets": {
+      "calme": { "effectEverySec": 3.0, "zoomMax": 1.06, "sfxDensity": "low" },
+      "dynamique": { "effectEverySec": 1.8, "zoomMax": 1.12, "sfxDensity": "medium" },
+      "ultra_rapide": { "effectEverySec": 1.0, "zoomMax": 1.16, "sfxDensity": "high" }
+    }
+  }
+}
